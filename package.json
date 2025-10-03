@@ -11,8 +11,15 @@
   "dependencies": {
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-router-dom": "^6.8.0",
     "lucide-react": "^0.263.1",
-    "openai": "^4.0.0"
+    "openai": "^4.28.0",
+    "axios": "^1.6.0",
+    "@stripe/stripe-js": "^2.4.0",
+    "monaco-editor": "^0.45.0",
+    "@monaco-editor/react": "^4.6.0",
+    "react-hot-toast": "^2.4.1",
+    "zustand": "^4.4.7"
   },
   "devDependencies": {
     "@types/react": "^18.0.28",

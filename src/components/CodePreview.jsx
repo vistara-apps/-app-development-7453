@@ -1,146 +1,181 @@
-import React, { useState } from 'react';
-import { Eye, Code, Download, ExternalLink, Play } from 'lucide-react';
-import { useApp } from '../contexts/AppContext';
+import React, { useState } from 'react'
+import { Code, Eye, Copy, Download } from 'lucide-react'
+import { useStore } from '../store/useStore'
+import Editor from '@monaco-editor/react'
+import toast from 'react-hot-toast'
 
 export default function CodePreview() {
-  const { state, dispatch } = useApp();
-  const [viewMode, setViewMode] = useState('preview'); // preview, code
+  const { transcript, generatedCode, isProcessing } = useStore()
+  const [activeTab, setActiveTab] = useState('preview')
 
-  if (!state.codeGenerated || !state.currentProject) {
-    return null;
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(generatedCode)
+      toast.success('Code copied to clipboard!')
+    } catch (error) {
+      toast.error('Failed to copy code')
+    }
   }
 
-  const handleDeploy = () => {
-    if (state.user.generationsRemaining <= 0 && state.user.tier === 'free') {
-      // Show payment modal in real app
-      alert('You need more generations. Pay $2 to deploy this app or upgrade to Pro.');
-      return;
-    }
+  const downloadCode = () => {
+    const blob = new Blob([generatedCode], { type: 'text/javascript' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'generated-component.jsx'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    toast.success('Code downloaded!')
+  }
 
-    dispatch({ type: 'START_DEPLOY' });
-    
-    // Simulate deployment process
-    setTimeout(() => {
-      dispatch({ 
-        type: 'DEPLOY_SUCCESS', 
-        payload: { 
-          url: `https://${state.currentProject.name.toLowerCase().replace(/\s+/g, '-')}-demo.vercel.app` 
-        }
-      });
-    }, 3000);
-  };
-
-  const LivePreview = () => (
-    <div className="bg-white text-black p-0 rounded-lg overflow-hidden">
-      <div className="min-h-[400px] bg-gradient-to-br from-purple-600 to-blue-600">
-        <div className="container mx-auto px-4 py-20">
-          <div className="text-center">
-            <h1 className="text-5xl font-bold text-white mb-6">
-              Build Amazing Apps Fast
-            </h1>
-            <p className="text-xl text-purple-100 mb-8">
-              Turn your ideas into reality with our powerful platform
-            </p>
-            
-            <div className="max-w-md mx-auto">
-              <div className="flex gap-3">
-                <input
-                  type="email"
-                  placeholder="Enter your email"
-                  className="flex-1 px-4 py-3 rounded-lg text-black"
-                />
-                <button className="px-6 py-3 bg-orange-500 text-white rounded-lg font-semibold hover:bg-orange-600">
-                  Join Waitlist
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  if (!transcript && !generatedCode) return null
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="bg-surface rounded-lg border border-border overflow-hidden">
+    <div className="max-w-6xl mx-auto">
+      <div className="bg-surface border border-border rounded-lg overflow-hidden shadow-card">
         {/* Header */}
-        <div className="border-b border-border p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold">{state.currentProject.name}</h2>
-            <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between p-4 border-b border-border">
+          <h3 className="text-xl font-semibold">Generated Code</h3>
+          
+          {generatedCode && (
+            <div className="flex items-center space-x-2">
               <button
-                onClick={() => setViewMode('preview')}
-                className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  viewMode === 'preview' 
-                    ? 'bg-primary text-white' 
-                    : 'text-muted hover:text-foreground'
-                }`}
+                onClick={copyToClipboard}
+                className="flex items-center space-x-1 px-3 py-1 bg-muted hover:bg-border rounded-md transition-colors"
               >
-                <Eye className="h-4 w-4 inline mr-1" />
-                Preview
+                <Copy className="w-4 h-4" />
+                <span className="text-sm">Copy</span>
               </button>
               <button
-                onClick={() => setViewMode('code')}
-                className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  viewMode === 'code' 
-                    ? 'bg-primary text-white' 
-                    : 'text-muted hover:text-foreground'
-                }`}
+                onClick={downloadCode}
+                className="flex items-center space-x-1 px-3 py-1 bg-muted hover:bg-border rounded-md transition-colors"
               >
-                <Code className="h-4 w-4 inline mr-1" />
-                Code
+                <Download className="w-4 h-4" />
+                <span className="text-sm">Download</span>
               </button>
             </div>
-          </div>
+          )}
+        </div>
+
+        {/* Tabs */}
+        <div className="flex border-b border-border">
+          <button
+            onClick={() => setActiveTab('preview')}
+            className={`flex items-center space-x-2 px-4 py-2 transition-colors ${
+              activeTab === 'preview'
+                ? 'bg-primary/20 text-primary border-b-2 border-primary'
+                : 'hover:bg-muted'
+            }`}
+          >
+            <Eye className="w-4 h-4" />
+            <span>Preview</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('code')}
+            className={`flex items-center space-x-2 px-4 py-2 transition-colors ${
+              activeTab === 'code'
+                ? 'bg-primary/20 text-primary border-b-2 border-primary'
+                : 'hover:bg-muted'
+            }`}
+          >
+            <Code className="w-4 h-4" />
+            <span>Code</span>
+          </button>
         </div>
 
         {/* Content */}
-        <div className="p-4">
-          {viewMode === 'preview' ? (
-            <LivePreview />
-          ) : (
-            <div className="bg-black rounded-lg p-4 overflow-x-auto">
-              <pre className="text-green-400 text-sm">
-                <code>{state.currentProject.generatedCode}</code>
-              </pre>
+        <div className="min-h-[400px]">
+          {activeTab === 'preview' && (
+            <div className="p-6">
+              {isProcessing ? (
+                <div className="flex items-center justify-center py-20">
+                  <div className="text-center">
+                    <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin mx-auto mb-4" />
+                    <p className="text-muted">Generating your code...</p>
+                  </div>
+                </div>
+              ) : generatedCode ? (
+                <div className="space-y-4">
+                  <div className="p-4 bg-muted/30 rounded-lg border border-border">
+                    <p className="text-sm text-muted mb-2">Your request:</p>
+                    <p className="text-sm">{transcript}</p>
+                  </div>
+                  
+                  <div className="p-6 bg-white rounded-lg border-2 border-dashed border-border">
+                    <div className="text-center text-gray-800">
+                      <h4 className="text-lg font-semibold mb-2">Component Preview</h4>
+                      <p className="text-sm text-gray-600 mb-4">This is how your generated component would look:</p>
+                      
+                      {/* Mock preview based on the request */}
+                      {transcript.toLowerCase().includes('button') && (
+                        <button className="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
+                          {transcript.toLowerCase().includes('submit') ? 'Submit' : 'Click Me'}
+                        </button>
+                      )}
+                      
+                      {transcript.toLowerCase().includes('form') && (
+                        <form className="max-w-md mx-auto space-y-4">
+                          <input
+                            type="email"
+                            placeholder="Enter your email"
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                          <button
+                            type="submit"
+                            className="w-full px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                          >
+                            Sign Up
+                          </button>
+                        </form>
+                      )}
+
+                      {transcript.toLowerCase().includes('landing') && (
+                        <div className="text-center space-y-4">
+                          <h1 className="text-3xl font-bold text-gray-900">Welcome to Our App</h1>
+                          <p className="text-gray-600">Transform your ideas into reality</p>
+                          <button className="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
+                            Get Started
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center py-20">
+                  <p className="text-muted">Speak your idea to generate code</p>
+                </div>
+              )}
             </div>
           )}
-        </div>
 
-        {/* Actions */}
-        <div className="border-t border-border p-4">
-          <div className="flex flex-col sm:flex-row gap-3 justify-between">
-            <div className="flex gap-2">
-              <button className="px-4 py-2 bg-muted text-foreground rounded-md hover:bg-muted/80 transition-colors text-sm">
-                <Download className="h-4 w-4 inline mr-1" />
-                Download
-              </button>
-              <button className="px-4 py-2 bg-muted text-foreground rounded-md hover:bg-muted/80 transition-colors text-sm">
-                <Code className="h-4 w-4 inline mr-1" />
-                Copy Code
-              </button>
-            </div>
-            
-            <button
-              onClick={handleDeploy}
-              disabled={state.deployStatus === 'building'}
-              className="px-6 py-2 bg-accent text-white rounded-md hover:bg-accent/80 transition-colors font-semibold disabled:opacity-50"
-            >
-              <Play className="h-4 w-4 inline mr-1" />
-              {state.deployStatus === 'building' ? 'Deploying...' : 'Deploy Live'}
-            </button>
-          </div>
-          
-          {state.deployStatus === 'building' && (
-            <div className="mt-4">
-              <div className="w-full bg-muted rounded-full h-2">
-                <div className="bg-accent h-2 rounded-full animate-pulse" style={{ width: '60%' }}></div>
-              </div>
-              <p className="text-sm text-muted mt-2">Creating GitHub repo and deploying to Vercel...</p>
+          {activeTab === 'code' && (
+            <div className="h-[400px]">
+              {generatedCode ? (
+                <Editor
+                  height="400px"
+                  defaultLanguage="javascript"
+                  value={generatedCode}
+                  theme="vs-dark"
+                  options={{
+                    readOnly: true,
+                    fontSize: 14,
+                    lineNumbers: 'on',
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false,
+                  }}
+                />
+              ) : (
+                <div className="flex items-center justify-center h-full">
+                  <p className="text-muted">No code generated yet</p>
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
     </div>
-  );
+  )
 }

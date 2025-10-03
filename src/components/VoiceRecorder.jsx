@@ -1,237 +1,262 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Mic, MicOff, MessageCircle } from 'lucide-react';
-import { useApp } from '../contexts/AppContext';
+import React, { useState, useRef, useEffect } from 'react'
+import { Mic, MicOff, Square, Play } from 'lucide-react'
+import { useStore } from '../store/useStore'
+import { transcribeAudio, generateCode } from '../services/aiService'
+import toast from 'react-hot-toast'
 
 export default function VoiceRecorder() {
-  const { state, dispatch } = useApp();
-  const [hasPermission, setHasPermission] = useState(false);
-  const mediaRecorderRef = useRef(null);
-  const streamRef = useRef(null);
+  const {
+    isRecording,
+    transcript,
+    isProcessing,
+    user,
+    setRecording,
+    setTranscript,
+    setProcessing,
+    setGeneratedCode,
+    decrementGenerations
+  } = useStore()
 
-  useEffect(() => {
-    // Check microphone permission
-    navigator.mediaDevices.getUserMedia({ audio: true })
-      .then(() => setHasPermission(true))
-      .catch(() => setHasPermission(false));
-  }, []);
+  const [audioBlob, setAudioBlob] = useState(null)
+  const [showClarification, setShowClarification] = useState(false)
+  const [clarificationQuestion, setClarificationQuestion] = useState('')
+  const mediaRecorderRef = useRef(null)
+  const chunksRef = useRef([])
 
   const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      
-      const chunks = [];
-      mediaRecorder.ondataavailable = (event) => {
-        chunks.push(event.data);
-      };
-      
-      mediaRecorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'audio/wav' });
-        // Simulate speech-to-text processing
-        simulateTranscription(blob);
-      };
-      
-      mediaRecorder.start();
-      dispatch({ type: 'START_RECORDING' });
-      
-      // Simulate real-time transcript updates
-      setTimeout(() => {
-        dispatch({ type: 'UPDATE_TRANSCRIPT', payload: 'I want to build a landing page...' });
-      }, 1000);
-      
-      setTimeout(() => {
-        dispatch({ type: 'UPDATE_TRANSCRIPT', payload: 'I want to build a landing page with a hero section and email signup form' });
-      }, 2500);
-      
-    } catch (error) {
-      console.error('Failed to start recording:', error);
-      alert('Failed to access microphone. Please check permissions.');
+    if (!user) {
+      toast.error('Please sign in to start generating')
+      return
     }
-  };
+
+    if (user.generationsRemaining <= 0) {
+      toast.error('No generations remaining. Please upgrade or purchase more.')
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaRecorderRef.current = new MediaRecorder(stream)
+      chunksRef.current = []
+
+      mediaRecorderRef.current.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunksRef.current.push(event.data)
+        }
+      }
+
+      mediaRecorderRef.current.onstop = async () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/wav' })
+        setAudioBlob(blob)
+        await handleTranscription(blob)
+        
+        // Stop all tracks to release microphone
+        stream.getTracks().forEach(track => track.stop())
+      }
+
+      mediaRecorderRef.current.start()
+      setRecording(true)
+      toast.success('Recording started! Speak your app idea...')
+    } catch (error) {
+      toast.error('Microphone access denied')
+      console.error('Error accessing microphone:', error)
+    }
+  }
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-      mediaRecorderRef.current.stop();
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop()
+      setRecording(false)
     }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop());
+  }
+
+  const handleTranscription = async (audioBlob) => {
+    setProcessing(true)
+    try {
+      const transcribedText = await transcribeAudio(audioBlob)
+      setTranscript(transcribedText)
+      
+      // Check if clarification is needed (simplified logic)
+      if (needsClarification(transcribedText)) {
+        const question = generateClarificationQuestion(transcribedText)
+        setClarificationQuestion(question)
+        setShowClarification(true)
+      } else {
+        await handleCodeGeneration(transcribedText)
+      }
+    } catch (error) {
+      toast.error('Failed to transcribe audio')
+      console.error('Transcription error:', error)
+    } finally {
+      setProcessing(false)
     }
-    dispatch({ type: 'STOP_RECORDING' });
-    
-    // Simulate AI clarification after 1 second
-    setTimeout(() => {
-      dispatch({ 
-        type: 'START_CLARIFICATION', 
-        payload: 'What should the main headline say? And what color scheme would you prefer?' 
-      });
-    }, 1000);
-  };
+  }
 
-  const simulateTranscription = (audioBlob) => {
-    // In real app, this would send to OpenAI Whisper API
-    console.log('Audio blob size:', audioBlob.size);
-  };
+  const handleCodeGeneration = async (finalTranscript) => {
+    setProcessing(true)
+    try {
+      if (!decrementGenerations()) {
+        toast.error('No generations remaining')
+        return
+      }
 
-  const handleClarificationResponse = () => {
-    // Simulate user responding to clarification
-    dispatch({ type: 'END_CLARIFICATION' });
-    
-    // Generate code after clarification
-    setTimeout(() => {
-      const generatedCode = `import React from 'react';
+      const code = await generateCode(finalTranscript)
+      setGeneratedCode(code)
+      toast.success('Code generated successfully!')
+    } catch (error) {
+      toast.error('Failed to generate code')
+      console.error('Code generation error:', error)
+    } finally {
+      setProcessing(false)
+    }
+  }
 
-export default function LandingPage() {
-  const [email, setEmail] = useState('');
-  
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    console.log('Email submitted:', email);
-  };
+  const needsClarification = (text) => {
+    const ambiguousTerms = ['button', 'page', 'form', 'app', 'website']
+    const hasAmbiguous = ambiguousTerms.some(term => text.toLowerCase().includes(term))
+    return hasAmbiguous && text.split(' ').length < 10
+  }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-600 to-blue-600">
-      <div className="container mx-auto px-4 py-20">
-        <div className="text-center">
-          <h1 className="text-5xl font-bold text-white mb-6">
-            Build Amazing Apps Fast
-          </h1>
-          <p className="text-xl text-purple-100 mb-8">
-            Turn your ideas into reality with our powerful platform
-          </p>
-          
-          <form onSubmit={handleSubmit} className="max-w-md mx-auto">
-            <div className="flex gap-3">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                className="flex-1 px-4 py-3 rounded-lg"
-                required
-              />
-              <button
-                type="submit"
-                className="px-6 py-3 bg-orange-500 text-white rounded-lg font-semibold hover:bg-orange-600"
-              >
-                Join Waitlist
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
-  );
-}`;
+  const generateClarificationQuestion = (text) => {
+    if (text.toLowerCase().includes('button')) {
+      return "What should the button do when clicked?"
+    }
+    if (text.toLowerCase().includes('form')) {
+      return "What fields should the form contain?"
+    }
+    if (text.toLowerCase().includes('page')) {
+      return "What type of page - landing, dashboard, or something else?"
+    }
+    return "Can you provide more details about the specific functionality?"
+  }
 
-      dispatch({ 
-        type: 'GENERATE_CODE', 
-        payload: { 
-          name: 'Landing Page App',
-          code: generatedCode
-        }
-      });
-    }, 1500);
-  };
-
-  if (!hasPermission) {
-    return (
-      <div className="text-center py-lg">
-        <div className="bg-surface rounded-lg p-lg border border-border">
-          <MicOff className="h-12 w-12 text-muted mx-auto mb-4" />
-          <p className="text-muted mb-4">Microphone access required</p>
-          <button 
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary/80"
-          >
-            Grant Permission
-          </button>
-        </div>
-      </div>
-    );
+  const handleClarificationResponse = async (response) => {
+    const enhancedTranscript = `${transcript}. Additional details: ${response}`
+    setTranscript(enhancedTranscript)
+    setShowClarification(false)
+    await handleCodeGeneration(enhancedTranscript)
   }
 
   return (
-    <div className="text-center py-lg">
+    <div className="text-center">
       <div className="mb-8">
-        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mb-4">
-          Speak your idea
-        </h1>
-        <p className="text-lg text-muted max-w-2xl mx-auto">
-          Describe your app in plain language. Our AI will ask clarifying questions and generate working code in seconds.
-        </p>
-      </div>
-
-      {/* Voice Input Interface */}
-      <div className="max-w-md mx-auto mb-8">
-        {state.clarificationMode ? (
-          <div className="bg-surface rounded-lg p-6 border border-border">
-            <MessageCircle className="h-8 w-8 text-accent mx-auto mb-4" />
-            <p className="text-sm text-muted mb-4">AI is asking:</p>
-            <p className="font-medium mb-6">{state.clarificationQuestion}</p>
-            <button
-              onClick={handleClarificationResponse}
-              className="w-full px-4 py-3 bg-accent text-white rounded-lg font-semibold hover:bg-accent/80 transition-colors"
-            >
-              Answer via Voice
-            </button>
-          </div>
-        ) : (
-          <div className="relative">
-            <button
-              onClick={state.isRecording ? stopRecording : startRecording}
-              className={`
-                w-32 h-32 rounded-full border-4 transition-all duration-300 mx-auto flex items-center justify-center
-                ${state.isRecording 
-                  ? 'bg-red-500 border-red-400 shadow-glow animate-pulse-glow' 
-                  : 'bg-primary border-primary hover:bg-primary/80'
-                }
-              `}
-            >
-              <Mic className="h-12 w-12 text-white" />
-            </button>
-            
-            {state.isRecording && (
-              <div className="absolute -bottom-8 left-1/2 transform -translate-x-1/2">
-                <div className="voice-waveform">
-                  <div className="bar"></div>
-                  <div className="bar"></div>
-                  <div className="bar"></div>
-                  <div className="bar"></div>
-                  <div className="bar"></div>
-                </div>
-              </div>
-            )}
+        <h2 className="text-3xl font-semibold mb-4">
+          {!transcript ? 'Speak your idea' : 'Voice captured!'}
+        </h2>
+        
+        {transcript && (
+          <div className="max-w-2xl mx-auto mb-6">
+            <div className="bg-surface border border-border rounded-lg p-6">
+              <p className="text-muted text-sm mb-2">Your idea:</p>
+              <p className="text-lg">{transcript}</p>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Live Transcript */}
-      {state.transcript && (
-        <div className="max-w-2xl mx-auto">
-          <div className="bg-surface rounded-lg p-6 border border-border">
-            <h3 className="text-sm font-semibold text-muted mb-3">Live transcript:</h3>
-            <p className="text-left">{state.transcript}</p>
-            {state.isRecording && (
-              <div className="mt-3 text-sm text-accent">Listening...</div>
+      {/* Voice Recorder Interface */}
+      <div className="flex flex-col items-center space-y-6">
+        {/* Microphone Button */}
+        <div className="relative">
+          <button
+            onClick={isRecording ? stopRecording : startRecording}
+            disabled={isProcessing}
+            className={`w-32 h-32 rounded-full flex items-center justify-center transition-all duration-300 ${
+              isRecording
+                ? 'bg-red-500 hover:bg-red-600 glow-effect animate-pulse'
+                : isProcessing
+                ? 'bg-muted cursor-not-allowed'
+                : 'bg-primary hover:bg-primary/90 glow-effect'
+            }`}
+          >
+            {isProcessing ? (
+              <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : isRecording ? (
+              <Square className="w-12 h-12 text-white" />
+            ) : (
+              <Mic className="w-12 h-12 text-white" />
             )}
-          </div>
-        </div>
-      )}
+          </button>
 
-      {/* Usage Stats */}
-      <div className="mt-8 text-sm text-muted">
-        <p>Generations remaining: <span className="text-accent font-semibold">{state.user.generationsRemaining}</span></p>
-        <p className="mt-1">
-          {state.user.tier === 'free' ? (
-            <>Need more? <button className="text-accent hover:underline">Upgrade to Pro</button> or pay $2 per generation</>
-          ) : (
-            'Unlimited generations with Pro'
+          {/* Voice Waveform Animation */}
+          {isRecording && (
+            <div className="absolute -inset-4 flex items-center justify-center">
+              <div className="flex space-x-1">
+                {[...Array(5)].map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-1 bg-primary rounded-full voice-wave"
+                    style={{
+                      height: `${Math.random() * 20 + 10}px`,
+                      animationDelay: `${i * 0.1}s`
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
           )}
-        </p>
+        </div>
+
+        <div className="text-center">
+          <p className="text-lg font-medium mb-2">
+            {isRecording
+              ? 'Recording... Click to stop'
+              : isProcessing
+              ? 'Processing your idea...'
+              : transcript
+              ? 'Ready to generate code!'
+              : 'Click to start recording'
+            }
+          </p>
+          
+          {!isRecording && !isProcessing && !transcript && (
+            <p className="text-muted">
+              Try saying: "Create a landing page with a signup form and blue button"
+            </p>
+          )}
+        </div>
+
+        {/* Clarification Modal */}
+        {showClarification && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+            <div className="bg-surface border border-border rounded-lg p-6 max-w-md w-full">
+              <h3 className="text-xl font-semibold mb-4">Quick clarification</h3>
+              <p className="text-muted mb-4">{clarificationQuestion}</p>
+              
+              <div className="space-y-3">
+                <button
+                  onClick={() => handleClarificationResponse("Make it a primary action button that submits a form")}
+                  className="w-full p-3 bg-primary/20 border border-primary/30 rounded-md hover:bg-primary/30 transition-colors text-left"
+                >
+                  Submit button for forms
+                </button>
+                <button
+                  onClick={() => handleClarificationResponse("Navigation button that goes to another page")}
+                  className="w-full p-3 bg-primary/20 border border-primary/30 rounded-md hover:bg-primary/30 transition-colors text-left"
+                >
+                  Navigation button
+                </button>
+                <button
+                  onClick={() => handleClarificationResponse("Call-to-action button for marketing")}
+                  className="w-full p-3 bg-primary/20 border border-primary/30 rounded-md hover:bg-primary/30 transition-colors text-left"
+                >
+                  Call-to-action button
+                </button>
+              </div>
+
+              <button
+                onClick={() => {
+                  setShowClarification(false)
+                  handleCodeGeneration(transcript)
+                }}
+                className="w-full mt-4 p-2 text-muted hover:text-text transition-colors"
+              >
+                Skip clarification
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
-  );
+  )
 }

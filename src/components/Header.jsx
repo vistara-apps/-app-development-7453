@@ -1,93 +1,73 @@
-import React from 'react';
-import { Mic, User, Settings, LogOut } from 'lucide-react';
-import { useApp } from '../contexts/AppContext';
+import React from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { Mic2, Code, Zap } from 'lucide-react'
+import { useStore } from '../store/useStore'
 
-export default function Header({ currentView, onNavigate }) {
-  const { state } = useApp();
+export default function Header() {
+  const location = useLocation()
+  const { user, logout } = useStore()
 
   return (
-    <header className="border-b border-border bg-surface/50 backdrop-blur-sm sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 py-4">
-        <div className="flex items-center justify-between">
-          {/* Logo */}
-          <div 
-            onClick={() => onNavigate('dashboard')}
-            className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
-          >
-            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-              <Mic className="h-5 w-5 text-white" />
+    <header className="fixed top-0 left-0 right-0 z-50 bg-surface/80 backdrop-blur-md border-b border-border">
+      <div className="max-w-7xl mx-auto px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16">
+          <Link to="/" className="flex items-center space-x-2">
+            <div className="w-8 h-8 bg-primary rounded-md flex items-center justify-center">
+              <Mic2 className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <div className="font-bold text-lg">SpeakStack</div>
-              <div className="text-xs text-muted -mt-1">Talk your app into existence</div>
-            </div>
-          </div>
+            <span className="text-xl font-bold">SpeakStack</span>
+          </Link>
 
-          {/* Navigation */}
-          <nav className="hidden sm:flex items-center gap-6">
-            <button
-              onClick={() => onNavigate('dashboard')}
-              className={`text-sm font-medium transition-colors ${
-                currentView === 'dashboard' 
-                  ? 'text-accent' 
-                  : 'text-muted hover:text-foreground'
+          <nav className="hidden md:flex items-center space-x-6">
+            <Link 
+              to="/" 
+              className={`flex items-center space-x-1 px-3 py-2 rounded-md transition-colors ${
+                location.pathname === '/' ? 'bg-primary/20 text-primary' : 'hover:bg-muted'
               }`}
             >
-              Dashboard
-            </button>
-            <button
-              onClick={() => onNavigate('builder')}
-              className={`text-sm font-medium transition-colors ${
-                currentView === 'builder' 
-                  ? 'text-accent' 
-                  : 'text-muted hover:text-foreground'
-              }`}
-            >
-              Voice Builder
-            </button>
-            <button className="text-sm font-medium text-muted hover:text-foreground transition-colors">
-              Templates
-            </button>
+              <Zap className="w-4 h-4" />
+              <span>Generate</span>
+            </Link>
+            {user && (
+              <Link 
+                to="/dashboard" 
+                className={`flex items-center space-x-1 px-3 py-2 rounded-md transition-colors ${
+                  location.pathname === '/dashboard' ? 'bg-primary/20 text-primary' : 'hover:bg-muted'
+                }`}
+              >
+                <Code className="w-4 h-4" />
+                <span>Projects</span>
+              </Link>
+            )}
           </nav>
 
-          {/* User Menu */}
-          <div className="flex items-center gap-4">
-            {/* Generation Counter */}
-            <div className="hidden sm:block text-sm">
-              <span className="text-muted">Generations: </span>
-              <span className="font-semibold text-accent">{state.user.generationsRemaining}</span>
-            </div>
-
-            {/* User Avatar */}
-            <div className="relative group">
-              <button className="w-8 h-8 bg-muted rounded-full flex items-center justify-center hover:bg-muted/80 transition-colors">
-                <User className="h-4 w-4" />
-              </button>
-              
-              {/* Dropdown Menu */}
-              <div className="absolute right-0 top-full mt-2 w-48 bg-surface border border-border rounded-lg shadow-card opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
-                <div className="p-3 border-b border-border">
-                  <div className="font-medium text-sm">{state.user.displayName}</div>
-                  <div className="text-xs text-muted">{state.user.email}</div>
-                  <div className="text-xs text-accent mt-1">
-                    {state.user.tier === 'free' ? 'Free Plan' : 'Pro Plan'}
-                  </div>
-                </div>
-                <div className="p-1">
-                  <button className="w-full text-left px-3 py-2 text-sm text-muted hover:text-foreground hover:bg-muted rounded-md transition-colors flex items-center gap-2">
-                    <Settings className="h-4 w-4" />
-                    Settings
-                  </button>
-                  <button className="w-full text-left px-3 py-2 text-sm text-muted hover:text-foreground hover:bg-muted rounded-md transition-colors flex items-center gap-2">
-                    <LogOut className="h-4 w-4" />
-                    Sign Out
+          <div className="flex items-center space-x-4">
+            {user ? (
+              <div className="flex items-center space-x-4">
+                <span className="text-sm text-muted">
+                  {user.generationsRemaining} generations left
+                </span>
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm">{user.displayName}</span>
+                  <button 
+                    onClick={logout}
+                    className="text-sm text-muted hover:text-text transition-colors"
+                  >
+                    Logout
                   </button>
                 </div>
               </div>
-            </div>
+            ) : (
+              <button 
+                onClick={() => useStore.getState().login()}
+                className="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary/90 transition-colors"
+              >
+                Sign In
+              </button>
+            )}
           </div>
         </div>
       </div>
     </header>
-  );
+  )
 }

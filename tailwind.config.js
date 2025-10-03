@@ -7,13 +7,13 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: 'hsl(240, 10%, 3.9%)',
-        foreground: 'hsl(0, 0%, 98%)',
-        muted: 'hsl(240, 3.7%, 15.9%)',
-        accent: 'hsl(142, 76%, 36%)',
-        border: 'hsl(240, 3.7%, 20%)',
-        primary: 'hsl(262, 83%, 58%)',
-        surface: 'hsl(240, 5.9%, 10%)',
+        'bg': 'hsl(240, 10%, 3.9%)',
+        'text': 'hsl(0, 0%, 98%)',
+        'muted': 'hsl(240, 3.7%, 15.9%)',
+        'accent': 'hsl(142, 76%, 36%)',
+        'border': 'hsl(240, 3.7%, 20%)',
+        'primary': 'hsl(262, 83%, 58%)',
+        'surface': 'hsl(240, 5.9%, 10%)',
       },
       borderRadius: {
         'lg': '16px',
@@ -33,14 +33,14 @@ export default {
       },
       animation: {
         'pulse-glow': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'waveform': 'waveform 1.5s ease-in-out infinite',
+        'wave': 'wave 1s ease-in-out infinite',
       },
       keyframes: {
-        waveform: {
+        wave: {
           '0%, 100%': { transform: 'scaleY(1)' },
-          '50%': { transform: 'scaleY(1.5)' },
-        }
-      }
+          '50%': { transform: 'scaleY(0.5)' },
+        },
+      },
     },
   },
   plugins: [],

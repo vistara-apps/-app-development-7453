@@ -1,117 +1,188 @@
-import React from 'react';
-import { CheckCircle, ExternalLink, Smartphone, Copy } from 'lucide-react';
-import { useApp } from '../contexts/AppContext';
+import React, { useState } from 'react'
+import { Rocket, ExternalLink, Smartphone, Github } from 'lucide-react'
+import { useStore } from '../store/useStore'
+import { deployToVercel } from '../services/deployService'
+import toast from 'react-hot-toast'
 
 export default function DeployStatus() {
-  const { state, dispatch } = useApp();
+  const { generatedCode, deployedUrl, setDeployedUrl, currentProject } = useStore()
+  const [isDeploying, setIsDeploying] = useState(false)
+  const [deployLogs, setDeployLogs] = useState([])
 
-  if (state.deployStatus !== 'success' || !state.deployedUrl) {
-    return null;
+  const handleDeploy = async () => {
+    if (!generatedCode) return
+
+    setIsDeploying(true)
+    setDeployLogs(['Starting deployment...'])
+
+    try {
+      // Simulate deployment process with logs
+      const logs = [
+        'Creating GitHub repository...',
+        'Uploading code files...',
+        'Configuring build settings...',
+        'Starting Vercel deployment...',
+        'Building application...',
+        'Deployment successful!'
+      ]
+
+      for (let i = 0; i < logs.length; i++) {
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        setDeployLogs(prev => [...prev, logs[i]])
+      }
+
+      // Mock deployment URL
+      const mockUrl = `https://speakstack-${Date.now()}.vercel.app`
+      setDeployedUrl(mockUrl)
+      toast.success('App deployed successfully!')
+
+    } catch (error) {
+      toast.error('Deployment failed')
+      setDeployLogs(prev => [...prev, 'Deployment failed: ' + error.message])
+    } finally {
+      setIsDeploying(false)
+    }
   }
 
-  const handleNewProject = () => {
-    dispatch({ type: 'RESET_SESSION' });
-  };
+  const generateQRCode = (url) => {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}`
+  }
 
-  const copyUrl = () => {
-    navigator.clipboard.writeText(state.deployedUrl);
-    // In real app, show toast notification
-    alert('URL copied to clipboard!');
-  };
+  if (!generatedCode) return null
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
-      <div className="bg-surface rounded-lg border border-border p-8 text-center">
-        {/* Success Animation */}
-        <div className="mb-6">
-          <div className="w-20 h-20 mx-auto bg-accent rounded-full flex items-center justify-center mb-4">
-            <CheckCircle className="h-10 w-10 text-white" />
-          </div>
-          <div className="text-2xl font-bold mb-2">🎉 App Deployed!</div>
-          <p className="text-muted">Your app is live and ready to share</p>
+    <div className="max-w-4xl mx-auto">
+      <div className="bg-surface border border-border rounded-lg overflow-hidden shadow-card">
+        <div className="p-6 border-b border-border">
+          <h3 className="text-xl font-semibold flex items-center space-x-2">
+            <Rocket className="w-5 h-5" />
+            <span>Deploy Your App</span>
+          </h3>
+          <p className="text-muted mt-2">Get a live URL in under 60 seconds</p>
         </div>
 
-        {/* Live URL */}
-        <div className="bg-black rounded-lg p-4 mb-6">
-          <div className="flex items-center justify-between">
-            <a
-              href={state.deployedUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-accent hover:underline truncate flex-1 text-left"
-            >
-              {state.deployedUrl}
-            </a>
-            <div className="flex gap-2 ml-4">
+        <div className="p-6">
+          {!deployedUrl && !isDeploying && (
+            <div className="text-center">
               <button
-                onClick={copyUrl}
-                className="p-2 bg-muted rounded-md hover:bg-muted/80"
-                title="Copy URL"
+                onClick={handleDeploy}
+                className="px-8 py-4 bg-accent text-white rounded-lg hover:bg-accent/90 transition-colors flex items-center space-x-2 mx-auto shadow-glow"
               >
-                <Copy className="h-4 w-4" />
+                <Rocket className="w-5 h-5" />
+                <span className="font-semibold">Deploy to Vercel</span>
               </button>
-              <a
-                href={state.deployedUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-2 bg-primary text-white rounded-md hover:bg-primary/80"
-                title="Open in new tab"
-              >
-                <ExternalLink className="h-4 w-4" />
-              </a>
+              <p className="text-sm text-muted mt-4">
+                Auto-creates GitHub repo and deploys to live URL
+              </p>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* QR Code Placeholder */}
-        <div className="mb-6">
-          <div className="w-32 h-32 mx-auto bg-white rounded-lg flex items-center justify-center mb-3">
-            <div className="w-24 h-24 bg-black rounded grid grid-cols-8 gap-px p-2">
-              {Array.from({ length: 64 }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`${Math.random() > 0.5 ? 'bg-white' : 'bg-black'}`}
+          {isDeploying && (
+            <div className="space-y-4">
+              <div className="flex items-center space-x-3">
+                <div className="w-6 h-6 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
+                <span className="font-medium">Deploying your app...</span>
+              </div>
+
+              <div className="bg-black/50 rounded-lg p-4 font-mono text-sm max-h-48 overflow-y-auto">
+                {deployLogs.map((log, index) => (
+                  <div key={index} className="text-green-400 mb-1">
+                    <span className="text-gray-500">[{new Date().toLocaleTimeString()}]</span> {log}
+                  </div>
+                ))}
+              </div>
+
+              <div className="w-full bg-muted rounded-full h-2">
+                <div 
+                  className="bg-accent h-2 rounded-full transition-all duration-1000"
+                  style={{ width: `${(deployLogs.length / 6) * 100}%` }}
                 />
-              ))}
+              </div>
             </div>
-          </div>
-          <div className="flex items-center justify-center gap-2 text-sm text-muted">
-            <Smartphone className="h-4 w-4" />
-            Scan for mobile preview
-          </div>
-        </div>
+          )}
 
-        {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <button
-            onClick={handleNewProject}
-            className="px-6 py-3 bg-primary text-white rounded-lg font-semibold hover:bg-primary/80 transition-colors"
-          >
-            Build Another App
-          </button>
-          <button className="px-6 py-3 bg-muted text-foreground rounded-lg font-semibold hover:bg-muted/80 transition-colors">
-            Share on Social
-          </button>
-        </div>
+          {deployedUrl && (
+            <div className="space-y-6">
+              {/* Success animation */}
+              <div className="text-center">
+                <div className="w-16 h-16 bg-accent/20 rounded-full flex items-center justify-center mx-auto mb-4 success-glow">
+                  <Rocket className="w-8 h-8 text-accent" />
+                </div>
+                <h4 className="text-2xl font-bold text-accent mb-2">🎉 App Deployed!</h4>
+                <p className="text-muted">Your app is live and ready to share</p>
+              </div>
 
-        {/* Deploy Stats */}
-        <div className="mt-6 pt-6 border-t border-border">
-          <div className="grid grid-cols-3 gap-4 text-center">
-            <div>
-              <div className="text-2xl font-bold text-accent">47s</div>
-              <div className="text-sm text-muted">Deploy Time</div>
+              {/* Deployment details */}
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="space-y-4">
+                  <div className="bg-muted/30 rounded-lg p-4">
+                    <h5 className="font-semibold mb-2">Live URL</h5>
+                    <div className="flex items-center space-x-2">
+                      <a
+                        href={deployedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent hover:underline flex-1 truncate"
+                      >
+                        {deployedUrl}
+                      </a>
+                      <button
+                        onClick={() => window.open(deployedUrl, '_blank')}
+                        className="p-2 hover:bg-muted rounded-md transition-colors"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-muted/30 rounded-lg p-4">
+                    <h5 className="font-semibold mb-2">GitHub Repository</h5>
+                    <div className="flex items-center space-x-2">
+                      <Github className="w-4 h-4 text-muted" />
+                      <span className="text-sm text-muted">github.com/user/speakstack-{Date.now()}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex space-x-2">
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(deployedUrl)
+                        toast.success('URL copied to clipboard!')
+                      }}
+                      className="flex-1 px-4 py-2 bg-primary text-white rounded-md hover:bg-primary/90 transition-colors"
+                    >
+                      Copy URL
+                    </button>
+                    <button
+                      onClick={() => window.open(deployedUrl, '_blank')}
+                      className="flex-1 px-4 py-2 bg-accent text-white rounded-md hover:bg-accent/90 transition-colors"
+                    >
+                      Visit Site
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-center">
+                  <h5 className="font-semibold mb-3 flex items-center justify-center space-x-2">
+                    <Smartphone className="w-4 h-4" />
+                    <span>Mobile Preview</span>
+                  </h5>
+                  <div className="inline-block p-4 bg-white rounded-lg">
+                    <img
+                      src={generateQRCode(deployedUrl)}
+                      alt="QR Code"
+                      className="w-32 h-32"
+                    />
+                  </div>
+                  <p className="text-sm text-muted mt-2">
+                    Scan to view on mobile
+                  </p>
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="text-2xl font-bold text-accent">100%</div>
-              <div className="text-sm text-muted">Success Rate</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-accent">Global</div>
-              <div className="text-sm text-muted">CDN</div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
-  );
+  )
 }
